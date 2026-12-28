@@ -133,7 +133,7 @@ class="space-y-6 pb-28">
                             <span><span class="block font-black">Scan QR beruntun</span><span class="block text-xs text-blue-50 mt-0.5">Meta VR (H) dan Gloves (R)</span></span>
                             <i class="fa-solid fa-chevron-right ml-auto" aria-hidden="true"></i>
                         </button>
-                        <p class="text-xs text-slate-600 leading-relaxed">Wajib scan langsung dari kamera. Kit yang dipindai otomatis Good, tanpa foto.</p>
+                        <p class="text-xs text-slate-600 leading-relaxed">Wajib scan langsung dari kamera. Otomatis Good tanpa foto. QR baru terdaftar di Asset Allocation setelah transaksi berhasil dikirim.</p>
                         <p id="bali-count" class="hidden text-xs font-bold text-teal-800 bg-teal-50 rounded-xl p-3" aria-live="polite"></p>
                     </div>
                     <div id="selected-kits-container" class="flex flex-wrap gap-2 mb-2"></div>
@@ -571,10 +571,14 @@ function startBaliCamera(video, onCode, onFailure) {
                 if (matches.length > 1 || (kit && (kit.kit_id !== id || kit.area_name !== byId('input-area').value || kit.kit_type !== expected))) {
                     return baliFeedback(id + ' tidak cocok dengan area atau jenis perangkat. Hubungi admin.', true);
                 }
-                if (!kit) return baliFeedback(id + ' belum terdaftar. Hubungi admin.', true);
+                // A first scan is a draft. The RPC creates the asset and movement together on submit.
+                if (!kit) kit = {
+                    kit_id:id, kit_type:expected, area_name:'Bali', current_status:'Good',
+                    last_location:'Warehouse', pendingRegistration:true
+                };
                 baliScans.set(id, kit);
                 selectedKits.push(id);
-                baliFeedback('✓ ' + id + ' · ' + expected + ' · Good');
+                baliFeedback('✓ ' + id + ' · ' + expected + (kit.pendingRegistration ? ' · Baru · Good' : ' · Good'));
                 try { navigator.vibrate?.(65); } catch {}
             }, message => {
                 if (session !== baliSession) return;
@@ -619,7 +623,9 @@ function startBaliCamera(video, onCode, onFailure) {
             list.textContent = pb.join(', ');
             const count = byId('bali-count');
             count.classList.toggle('hidden', !isBali() || !selectedKits.length);
-            count.textContent = selectedKits.length + ' kit · ' + baliScans.size + ' QR · ' + (selectedKits.length - baliScans.size) + ' manual';
+            const pending = selectedKits.filter(id => formKit(id)?.pendingRegistration).length;
+            count.textContent = selectedKits.length + ' kit · ' + baliScans.size + ' QR · ' + (selectedKits.length - baliScans.size) + ' manual' +
+                (pending ? ' · ' + pending + ' akan didaftarkan' : '');
         }
 
         // Merchant dedupe key: same area + same business name (case/spacing insensitive)
@@ -923,6 +929,10 @@ function startBaliCamera(video, onCode, onFailure) {
             const routeRows = operations.map(operation => {
                 const kit = formKit(operation.kit_id);
                 if (!kit) return `<p>${runnerEscapeHTML(operation.kit_id)}: data belum tersedia.</p>`;
+                if (kit.pendingRegistration) {
+                    const destination = phase === 'Phase 4' ? 'Warehouse' : business;
+                    return `<p>${runnerEscapeHTML(kit.kit_id)} · ${runnerEscapeHTML(kit.kit_type)} · Baru → ${runnerEscapeHTML(destination)}</p>`;
+                }
                 const plan = getKitTransitionPlan(phase, business, kit);
                 const lastSdr = String(kit.last_sdr_name || '').trim();
                 return `<div><p class="font-black">${runnerEscapeHTML(kit.kit_id)}${operation.pairedWith ? ' · pasangan ' + runnerEscapeHTML(operation.pairedWith) : ''}</p>
@@ -1033,7 +1043,7 @@ function renderSelectedKits() {
     selectedKits.forEach(id => {
         const badge = document.createElement('div');
         badge.className = 'bg-blue-600 text-white px-3 py-2 rounded-xl text-xs font-black flex items-center gap-2 shadow-md';
-        badge.appendChild(document.createTextNode(id));
+        badge.appendChild(document.createTextNode(id + (isBali() && formKit(id)?.pendingRegistration ? ' · Baru' : '')));
         const remove = document.createElement('button');
         remove.type = 'button'; remove.setAttribute('aria-label', 'Hapus pilihan ' + id);
         remove.innerHTML = '<i class="fa-solid fa-circle-xmark"></i>';
@@ -1475,19 +1485,21 @@ document.getElementById('field-commons').classList.remove('hidden');            
 
         function saveToOfflineQueue(payload) { saveRunnerPayloads([payload]); }
 
-        async function refreshRunnerKitStatus(ids) {
+        async function refreshRunnerKitStatus(ids, pending = new Set()) {
             const uniqueIds = Array.from(new Set(ids));
             if (isBali() && uniqueIds.length > 80) {
                 const checked = [];
                 for (let i = 0; i < uniqueIds.length; i += 80)
-                    checked.push(...await refreshRunnerKitStatus(uniqueIds.slice(i, i + 80)));
+                    checked.push(...await refreshRunnerKitStatus(uniqueIds.slice(i, i + 80), pending));
                 return checked;
             }
             const {data, error} = await scopeRunnerQuery(db.from('master_kits')
                 .select('id,kit_id,kit_type,area_name,current_status,last_location,status_deployment,last_sdr_name')
                 .in('kit_id', uniqueIds), 'area_name');
             if (error) throw error;
-            if (!Array.isArray(data) || data.length !== uniqueIds.length || new Set(data.map(kit => kit.kit_id)).size !== uniqueIds.length || uniqueIds.some(id => !data.some(kit => kit.kit_id === id))) {
+            const seen = new Set(Array.isArray(data) ? data.map(kit => kit.kit_id) : []);
+            if (!Array.isArray(data) || seen.size !== data.length || data.some(kit => !uniqueIds.includes(kit.kit_id)) ||
+                uniqueIds.some(id => !seen.has(id) && !pending.has(id))) {
                 throw new Error('Sebagian kit tidak dapat diperiksa. Refresh daftar kit dan pilih ulang.');
             }
             for (const kit of data) {
@@ -1511,6 +1523,9 @@ document.getElementById('field-commons').classList.remove('hidden');            
 
         async function reviewQueuedKitPayload(payload) {
             const [kit] = await refreshRunnerKitStatus([payload.kit_id]);
+            if (payload.auto_register && (kit.area_name !== payload.area || kit.kit_type !== qrRecipe(payload.kit_id))) {
+                throw new Error('Area atau resep ' + payload.kit_id + ' tidak sesuai. Hubungi admin.');
+            }
             const plan = getKitTransitionPlan(payload.phase, payload.business_name, kit);
             if (plan.needsAdjustmentSdr && !String(kit.last_sdr_name || payload.adjustment_sdr_name || '').trim()) {
                 const choices = masterSdrs.filter(sdr => sdr.area_name === payload.area);
@@ -1523,6 +1538,8 @@ document.getElementById('field-commons').classList.remove('hidden');            
             }
             const reminder = payload.bali_qr ? 'QR · Good · tanpa foto. Lanjutkan?' : 'Foto dan jumlah SD hanya pada transaksi terakhir. Lanjutkan?';
             if (!confirm('Tinjau ulang rute kit sebelum sinkronisasi:\n\n' + describeKitTransition(payload, kit) + '\n\n' + reminder)) return false;
+            // The server has found an existing kit. Re-approve the route without asking to register it again.
+            delete payload.auto_register;
             payload.expected_location = plan.location;
             payload.needs_review = false;
             payload.last_error = '';
@@ -1566,7 +1583,10 @@ async function processSinglePayload(p) {
             const payload = {};
             for (const key of ['sdr_name','adjustment_sdr_name','area','phase','runner_name','business_name','kit_id','kit_type','sd_qty','sd_uploaded','gps_location','device_condition','missing_or_issue','created_at','other_item','pickup_time','drop_off_time']) payload[key] = p[key] ?? null;
             if (p.photo_batch && !photoUrl) throw new Error('Foto bersama belum tersinkron. Hubungi admin.');
-            if (isBali(p.area) && p.bali_qr) payload.bali_qr = true;
+            if (isBali(p.area) && p.bali_qr) {
+                payload.bali_qr = true;
+                if (p.auto_register) payload.auto_register = true;
+            }
             payload.proof_photo = photoUrl;
             const {data, error} = await db.rpc('process_runner_kit_transition', {
                 p_request_id: p.request_id, p_payload: payload, p_expected_location: normalizeKitLocation(p.expected_location)
@@ -1575,7 +1595,12 @@ async function processSinglePayload(p) {
             if (!data || data.request_id !== p.request_id || data.kit_id !== p.kit_id) throw new Error('Server belum mengonfirmasi transaksi kit. Data tetap di antrean untuk dicoba kembali dengan ID yang sama.');
             const currentLocation = normalizeKitLocation(data.current_location || data.final_location);
             const currentDeployment = data.already_processed ? (currentLocation === 'Warehouse' ? 'Available' : 'Deployed') : data.status_deployment;
-            const kit = masterKitsData.find(item => item.kit_id === p.kit_id);
+            let kit = masterKitsData.find(item => item.kit_id === p.kit_id);
+            if (!kit && payload.auto_register && getRunnerDataAreas().some(area => area === 'All' || area === p.area)) {
+                kit = {kit_id:p.kit_id, kit_type:p.kit_type, area_name:p.area, current_status:'Good',
+                    last_sdr_name:p.phase === 'Phase 1' ? p.sdr_name : null};
+                masterKitsData.push(kit);
+            }
             if (kit) {
                 kit.last_location = currentLocation;
                 kit.status_deployment = currentDeployment;
@@ -1587,7 +1612,9 @@ async function processSinglePayload(p) {
             return data;
         } catch (error) {
             const code = String(error?.message || '');
-            if (/LOCATION_CHANGED|ADJUSTMENT_SDR_REQUIRED/.test(code)) {
+            if (p.auto_register && /BALI_QR_ID_CONFLICT|BALI_QR_HISTORY_EXISTS|KIT_AREA_NOT_ALLOWED|BALI_QR_KIT_MISMATCH|BALI_QR_RECIPE_NOT_FOUND/.test(code)) {
+                error = new Error('QR ' + p.kit_id + ' bentrok dengan data lama, area, atau resep. Minta admin memeriksa Asset Allocation sebelum Sync.');
+            } else if (/LOCATION_CHANGED|ADJUSTMENT_SDR_REQUIRED/.test(code)) {
                 p.needs_review = true;
                 error = new Error('Lokasi atau SDR kit berubah. Data belum diproses. Tekan Sync untuk meninjau rute terbaru.');
             }
@@ -1813,7 +1840,13 @@ async function syncOfflineQueue(interactive = false, fromSubmit = false) {
             spinner.classList.remove('hidden');
             try {
                 if (isKitPhase) {
-                    if (navigator.onLine) await refreshRunnerKitStatus(operations.map(operation => operation.kit_id));
+                    if (navigator.onLine) {
+                        const pending = new Set(operations.filter(op => special && op.qr &&
+                            baliScans.get(op.kit_id)?.pendingRegistration && formKit(op.kit_id)?.pendingRegistration).map(op => op.kit_id));
+                        await refreshRunnerKitStatus(operations.map(op => op.kit_id), pending);
+                        // A second runner might have registered the same code while this form was open.
+                        if (pending.size) renderSelectedKits();
+                    }
                     for (const operation of operations) {
                         const kit = formKit(operation.kit_id);
                         if (!kit || kit.area_name !== area) throw new Error(`Area kit ${operation.kit_id} berubah. Pilih ulang kit sesuai area.`);
@@ -1829,6 +1862,7 @@ async function syncOfflineQueue(interactive = false, fromSubmit = false) {
                     if (special) {
                         const details = operations.map(op => {
                             const kit = confirmedKits.get(op.kit_id);
+                            if (kit.pendingRegistration) return op.kit_id + ' · ' + kit.kit_type + ' · Daftar baru · Good';
                             const plan = getKitTransitionPlan(phase, business, kit);
                             const note = plan.locationOverride || plan.steps.length > 1 ? ' · ' + plan.steps.map(s => s.from + ' → ' + s.to).join(', ') : '';
                             return op.kit_id + (op.qr ? ' · QR · Good' : ' · ' + condition) + note;
@@ -1855,6 +1889,7 @@ async function syncOfflineQueue(interactive = false, fromSubmit = false) {
                         kit_id: operation.kit_id, kit_type: kit.kit_type, photo_b64: photo,
                         ...(bulk ? {photo_batch: photoBatch} : {}),
                         ...(operation.qr ? {device_condition:'Good', bali_qr:true} : {}),
+                        ...(operation.qr && kit.pendingRegistration ? {auto_register:true} : {}),
                         sd_uploaded: !special && phase === 'Phase 4' && uploadChoices.get(operation.kit_id) === 'Yes' ? 1 : 0,
                         expected_location: normalizeKitLocation(kit.last_location),
                         other_item: [basePayload.other_item, pairNote].filter(Boolean).join(' | ')};
