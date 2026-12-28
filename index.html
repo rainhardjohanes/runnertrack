@@ -15,6 +15,17 @@
             border-color: #3b82f6 !important; background-color: #eff6ff !important; color: #1d4ed8 !important; box-shadow: inset 0 2px 4px 0 rgba(0,0,0,0.06) !important; 
         }
         @media (max-height: 680px) { #bali-scanner > div { padding: 12px; gap: 8px; } }
+        #bali-scan-success {
+            position: absolute; z-index: 20; top: 50%; left: 50%; transform: translate(-50%,-50%);
+            pointer-events: none; white-space: nowrap; color: white; border-radius: 18px;
+            background: #047857; border: 1px solid #6ee7b7; box-shadow: 0 5px 22px #0005;
+            padding: 11px 18px 11px 13px; text-align: left;
+        }
+        #bali-scan-success:not([hidden]) { display: flex; align-items: center; gap: 11px; }
+        @media (prefers-reduced-motion: no-preference) {
+            #bali-scan-success:not([hidden]) { animation: scan-confirm 120ms ease-out; }
+            @keyframes scan-confirm { from { opacity: 0; transform: translate(-50%,-50%) scale(.92); } }
+        }
     </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans antialiased pb-24">
@@ -396,6 +407,16 @@ class="hidden bg-white p-6 rounded-[2rem] shadow-sm border border-slate-200 spac
                 <span id="bali-focus-ring" hidden class="absolute z-10 border-2 border-yellow-300 shadow rounded-full pointer-events-none" style="width:46px;height:46px;transform:translate(-50%,-50%)"></span>
                 <button id="bali-focus-zoom" type="button" aria-label="Perbesar 2 kali" class="absolute z-10 right-2 top-2 rounded-full bg-black/70 border border-white/60 text-white text-sm font-bold w-11 h-11">2×</button>
                 <div class="absolute inset-0 flex items-center justify-center pointer-events-none"><div class="border-2 border-white/70 rounded-2xl" style="width:min(46vw,23vh);aspect-ratio:1"></div></div>
+                <div id="bali-scan-success" hidden aria-hidden="true">
+                    <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                        <circle cx="18" cy="18" r="18" fill="white"/>
+                        <path d="M10 18l5.5 5.5L26 12.5" stroke="#047857" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <div>
+                        <div class="font-black text-lg leading-tight">Scan berhasil</div>
+                        <div id="bali-scan-success-kit" class="text-sm font-semibold leading-5"></div>
+                    </div>
+                </div>
             </div>
             <p id="bali-feedback" role="status" class="p-3 font-bold text-sm rounded-xl bg-slate-800"></p>
             <p id="bali-focus-hint" class="text-xs text-slate-300 leading-relaxed">Ketuk QR untuk fokus atau memperbesar. Kode yang sama hanya dihitung sekali.</p>
@@ -1054,6 +1075,70 @@ function bindBaliFocus(prefix, video, proof) {
             byId('bali-scanned').textContent = (vr + gloves) + ' kit';
         }
 
+        // Start audio inside the user's scanner-opening tap, before camera permission or decoding.
+        function createBaliScanFeedback() {
+            const notice = byId('bali-scan-success'), label = byId('bali-scan-success-kit');
+            let audio, hideTimer, disposed = false, nextTone = 0;
+            notice.hidden = true;
+            try {
+                const Audio = window.AudioContext || window.webkitAudioContext;
+                if (Audio) {
+                    audio = new Audio();
+                    audio.resume?.()?.catch?.(() => {});
+                    // A silent frame unlocks playback on mobile browsers requiring a gesture.
+                    if (audio.createBufferSource) {
+                        const silent = audio.createBufferSource();
+                        silent.buffer = audio.createBuffer(1, 1, audio.sampleRate);
+                        silent.connect(audio.destination);
+                        silent.start();
+                    }
+                }
+            } catch { /* The scanner and visual confirmation work independently of sound. */ }
+
+            function beep() {
+                if (!audio || disposed || audio.state === 'closed') return;
+                try {
+                    if (audio.state === 'suspended' || audio.state === 'interrupted') {
+                        audio.resume()?.catch?.(() => {});
+                    }
+                    // Space simultaneous detections slightly without pausing video or decoding.
+                    const t = Math.max(audio.currentTime, nextTone);
+                    const oscillator = audio.createOscillator(), level = audio.createGain();
+                    oscillator.type = 'sine';
+                    oscillator.frequency.setValueAtTime(960, t);
+                    oscillator.frequency.exponentialRampToValueAtTime(1360, t + .075);
+                    level.gain.setValueAtTime(0, t);
+                    level.gain.linearRampToValueAtTime(.20, t + .008);
+                    level.gain.exponentialRampToValueAtTime(.001, t + .135);
+                    oscillator.connect(level);
+                    level.connect(audio.destination);
+                    oscillator.onended = () => { oscillator.disconnect(); level.disconnect(); };
+                    oscillator.start(t);
+                    oscillator.stop(t + .14);
+                    nextTone = t + .16;
+                } catch { /* Audio may be unavailable or interrupted by another app. */ }
+            }
+            return {
+                success(type, id) {
+                    if (disposed) return;
+                    clearTimeout(hideTimer);
+                    label.textContent = type + ' · ' + id;
+                    notice.hidden = false;
+                    hideTimer = setTimeout(() => { notice.hidden = true; }, 900);
+                    beep();
+                },
+                dispose() {
+                    if (disposed) return;
+                    disposed = true;
+                    clearTimeout(hideTimer);
+                    notice.hidden = true;
+                    label.textContent = '';
+                    try { audio?.close?.()?.catch?.(() => {}); } catch {}
+                    audio = null;
+                }
+            };
+        }
+
         function openBaliScanner() {
             const phase = byId('input-phase').value, business = byId('input-business').value;
             if (!isBali() || runnerSubmitRunning || baliManualSession || baliSession || !['Phase 1','Phase 4'].includes(phase)) return;
@@ -1068,6 +1153,7 @@ function bindBaliFocus(prefix, video, proof) {
             if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open','');
             const session = {};
             baliSession = session;
+            session.feedback = createBaliScanFeedback();
             session.stop = startBaliCamera(byId('bali-video'), raw => {
                 if (session !== baliSession || runnerSubmitRunning || !isBali() ||
                     byId('input-phase').value !== phase || byId('input-business').value !== business) return;
@@ -1082,9 +1168,11 @@ function bindBaliFocus(prefix, video, proof) {
                 selectedKits.push(id);
                 renderBaliScanCounts();
                 baliFeedback('✓ ' + id + ' · ' + expected + (kit.pendingRegistration ? ' · Baru · Good' : ' · Good'));
+                session.feedback.success(expected, id);
                 try { navigator.vibrate?.(65); } catch {}
             }, message => {
                 if (session !== baliSession) return;
+                session.feedback.dispose();
                 baliFeedback(message, true);
                 byId('bali-retry').classList.remove('hidden');
             });
@@ -1094,6 +1182,7 @@ function bindBaliFocus(prefix, video, proof) {
             const session = baliSession;
             if (!session) return;
             baliSession = null;
+            session.feedback.dispose();
             resetScannerFocus();
             session.stop?.();
             const dialog = byId('bali-scanner');
