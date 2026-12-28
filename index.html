@@ -134,7 +134,11 @@ class="space-y-6 pb-28">
                             <span><span class="block font-black">Scan QR beruntun</span><span class="block text-xs text-blue-50 mt-0.5">Meta VR (H) dan Gloves (R)</span></span>
                             <i class="fa-solid fa-chevron-right ml-auto" aria-hidden="true"></i>
                         </button>
-                        <p class="text-xs text-slate-600 leading-relaxed">Wajib scan langsung dari kamera. Otomatis Good tanpa foto. QR baru terdaftar di Asset Allocation setelah transaksi berhasil dikirim.</p>
+                        <button type="button" onclick="openBaliManual()" class="w-full flex gap-3 items-center rounded-2xl px-4 py-3 text-left text-blue-800 bg-blue-50 border border-blue-200 active:bg-blue-100">
+                            <i class="fa-solid fa-camera text-xl" aria-hidden="true"></i>
+                            <span><span class="block font-black">Ketik kode + foto</span><span class="block text-xs mt-0.5">Jika QR Meta VR atau Gloves sulit dibaca</span></span>
+                        </button>
+                        <p class="text-xs text-slate-600 leading-relaxed">Scan QR tanpa foto. Jika diketik, satu foto otomatis per perangkat. Kode baru terdaftar setelah transaksi berhasil dikirim.</p>
                         <section id="bali-device-summary" aria-labelledby="bali-summary-title" aria-live="polite" aria-atomic="true" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-3 tabular-nums">
                             <h3 id="bali-summary-title" class="text-sm font-black text-slate-900">Ringkasan perangkat</h3>
                             <dl class="grid grid-cols-2 gap-2 text-xs font-bold">
@@ -324,11 +328,48 @@ class="hidden bg-white p-6 rounded-[2rem] shadow-sm border border-slate-200 spac
         <div class="bg-white w-full max-w-md mx-auto rounded-t-[2.5rem] h-[75vh] flex flex-col shadow-2xl">
             <div class="p-6 border-b flex justify-between items-center"><h3 class="font-black text-slate-800 uppercase text-xs tracking-widest">Select Kit ID</h3><button onclick="toggleModal('modal-kit')"><i class="fa-solid fa-xmark text-xl text-slate-300"></i></button></div>
             <div class="p-5 bg-slate-50"><input type="text" id="search-kit" class="w-full p-4 border rounded-2xl outline-none uppercase font-bold" placeholder="Type Kit ID to Search..." onkeyup="if(!isBali()) renderKitList()"></div>
-            <p id="bali-manual-hint" class="hidden px-5 py-3 text-xs bg-blue-50 text-blue-800 font-bold">Meta VR dan Gloves hanya bisa ditambahkan lewat Scan QR.</p>
+            <p id="bali-manual-hint" class="hidden px-5 py-3 text-xs bg-blue-50 text-blue-800 font-bold">Ketik kode H atau R lengkap untuk foto otomatis.</p>
+            <button id="bali-search-photo" type="button" class="hidden mx-4 my-2 rounded-xl bg-blue-50 text-blue-800 p-3 font-bold" onclick="openBaliManual(byId('search-kit').value)">Ketik kode + foto</button>
             <button type="button" id="bali-picker-done" class="hidden mx-4 my-2 bg-blue-600 text-white rounded-2xl p-3 font-bold" onclick="toggleModal('modal-kit'); showBaliReview()">Selesai memilih</button>
             <ul id="list-kit" class="flex-1 overflow-y-auto divide-y"></ul>
         </div>
     </div>
+
+    <dialog id="bali-manual" aria-labelledby="bali-manual-title" class="m-auto w-full max-w-md rounded-3xl p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/80">
+        <div class="p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <p id="bali-manual-route" class="text-xs font-bold text-blue-700 break-words"></p>
+                    <h3 id="bali-manual-title" class="text-xl font-black">Ketik kode + foto</h3>
+                </div>
+                <button type="button" class="px-3 py-2 rounded-xl bg-slate-100 text-sm font-bold" onclick="closeBaliManual()">Batal</button>
+            </div>
+            <div class="space-y-2">
+                <label for="bali-manual-code" class="block text-sm font-bold">Kode pada perangkat</label>
+                <input id="bali-manual-code" type="text" inputmode="text" enterkeyhint="go" placeholder="H300101 atau R300314" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" class="border-2 border-slate-200 focus:border-blue-500 outline-none w-full rounded-xl px-3 py-3 uppercase font-black tracking-wider text-lg placeholder:text-base placeholder:font-medium placeholder:normal-case placeholder:tracking-normal disabled:opacity-100 disabled:bg-slate-50">
+                <p id="bali-manual-recipe" class="text-xs font-bold text-blue-700">H untuk Meta VR, R untuk Gloves. Ikuti dengan 6 angka.</p>
+            </div>
+            <div id="bali-manual-frame" class="hidden relative rounded-2xl overflow-hidden bg-black">
+                <div id="bali-proof-live" class="hidden relative overflow-hidden" style="touch-action:manipulation;cursor:crosshair">
+                <video id="bali-manual-video" class="w-full object-contain" style="height:min(36vh,310px)" muted playsinline autoplay></video>
+
+                <span id="bali-proof-ring" hidden class="absolute z-10 border-2 border-yellow-300 shadow rounded-full pointer-events-none" style="width:46px;height:46px;transform:translate(-50%,-50%)"></span>
+                <button id="bali-proof-zoom" type="button" aria-label="Perbesar 2 kali" class="absolute z-10 right-2 top-2 rounded-full bg-black/70 border border-white/60 text-white text-sm font-bold w-11 h-11">2×</button>
+                <p id="bali-proof-hint" class="absolute bottom-2 inset-x-2 rounded-xl text-center bg-black/65 text-white p-1 text-xs font-semibold pointer-events-none">Ketuk untuk fokus atau memperbesar</p>
+                </div>
+                <img id="bali-manual-preview" class="hidden w-full object-contain" style="height:min(36vh,310px)" alt="Pratinjau foto perangkat">
+            </div>
+            <p id="bali-manual-status" role="status" aria-live="polite" class="rounded-xl p-3 text-sm font-semibold text-blue-900 bg-blue-50"></p>
+            <button id="bali-manual-start" type="button" onclick="startBaliManualPhoto()" class="w-full rounded-xl bg-blue-600 active:bg-blue-700 text-white font-bold py-3.5">Foto otomatis</button>
+            <div id="bali-manual-ready" class="hidden space-y-2">
+                <button type="button" class="w-full rounded-xl bg-blue-600 text-white py-3.5 font-bold" onclick="acceptBaliManualPhoto()">Pakai foto</button>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" class="rounded-xl bg-slate-100 text-slate-800 font-bold text-sm py-3" onclick="startBaliManualPhoto()">Foto ulang</button>
+                    <button type="button" class="rounded-xl bg-blue-50 text-blue-800 font-bold text-sm py-3" onclick="acceptBaliManualPhoto(true)">Pakai &amp; ketik lagi</button>
+                </div>
+            </div>
+        </div>
+    </dialog>
 
     <dialog id="bali-scanner" aria-labelledby="bali-scan-title" class="m-auto w-full max-w-md rounded-3xl bg-slate-950 text-white p-0 shadow-2xl backdrop:bg-slate-950/80">
         <div class="p-4 flex flex-col gap-3">
@@ -339,7 +380,7 @@ class="hidden bg-white p-6 rounded-[2rem] shadow-sm border border-slate-200 spac
                 </div>
                 <span id="bali-scanned" class="whitespace-nowrap rounded-xl px-3 py-2 bg-blue-600 font-black text-sm">0 kit</span>
             </div>
-            <dl class="grid grid-cols-2 gap-2 text-sm font-bold tabular-nums" aria-label="Jumlah QR per perangkat" aria-live="polite" aria-atomic="true">
+            <dl class="grid grid-cols-2 gap-2 text-sm font-bold tabular-nums" aria-label="Total Meta VR dan Gloves dari scan dan ketik" aria-live="polite" aria-atomic="true">
                 <div class="flex items-center justify-between gap-1 rounded-xl bg-blue-950 px-3 py-2">
                     <dt class="text-blue-200">Meta VR</dt>
                     <dd id="bali-scanned-vr" class="text-2xl font-black leading-7">0</dd>
@@ -349,15 +390,21 @@ class="hidden bg-white p-6 rounded-[2rem] shadow-sm border border-slate-200 spac
                     <dd id="bali-scanned-gloves" class="text-2xl font-black leading-7">0</dd>
                 </div>
             </dl>
-            <div class="relative bg-black rounded-2xl overflow-hidden flex items-center justify-center">
+            <div id="bali-focus-live" style="touch-action:manipulation;cursor:crosshair" class="relative bg-black rounded-2xl overflow-hidden flex items-center justify-center">
                 <video id="bali-video" class="w-full object-contain" style="height:min(43vh,370px);height:clamp(160px,min(43dvh,100dvh - 386px),370px)" muted playsinline autoplay></video>
+
+                <span id="bali-focus-ring" hidden class="absolute z-10 border-2 border-yellow-300 shadow rounded-full pointer-events-none" style="width:46px;height:46px;transform:translate(-50%,-50%)"></span>
+                <button id="bali-focus-zoom" type="button" aria-label="Perbesar 2 kali" class="absolute z-10 right-2 top-2 rounded-full bg-black/70 border border-white/60 text-white text-sm font-bold w-11 h-11">2×</button>
                 <div class="absolute inset-0 flex items-center justify-center pointer-events-none"><div class="border-2 border-white/70 rounded-2xl" style="width:min(46vw,23vh);aspect-ratio:1"></div></div>
             </div>
             <p id="bali-feedback" role="status" class="p-3 font-bold text-sm rounded-xl bg-slate-800"></p>
-            <p class="text-xs text-slate-300 leading-relaxed">Scan QR H atau R satu per satu. Kode yang sama hanya dihitung sekali.</p>
+            <p id="bali-focus-hint" class="text-xs text-slate-300 leading-relaxed">Ketuk QR untuk fokus atau memperbesar. Kode yang sama hanya dihitung sekali.</p>
             <p id="bali-recent" class="text-xs text-teal-200 font-bold break-words"></p>
             <button id="bali-retry" type="button" class="hidden w-full rounded-xl bg-blue-600 p-3 font-bold" onclick="closeBaliScanner(); openBaliScanner()">Coba lagi</button>
-            <button type="button" class="w-full bg-white text-slate-900 rounded-xl font-black py-3" onclick="closeBaliScanner(); showBaliReview()">Selesai scan</button>
+            <div class="grid grid-cols-2 gap-2 text-sm">
+                <button type="button" class="bg-blue-700 text-white rounded-xl font-bold py-3.5" onclick="openBaliManual()">Ketik + foto</button>
+                <button type="button" class="bg-white text-slate-900 rounded-xl font-black py-3.5" onclick="closeBaliScanner(); showBaliReview()">Selesai scan</button>
+            </div>
         </div>
     </dialog>
 
@@ -432,9 +479,6 @@ function startBaliCamera(video, onCode, onFailure) {
             removeLoader();
             decode = window.jsQR;
             if (typeof decode !== 'function') return failed();
-            canvas = document.createElement('canvas');
-            context = canvas.getContext('2d', {willReadFrequently:true, alpha:false});
-            if (!context) return fail(unsupported);
             scan();
         }
         if (typeof window.jsQR === 'function') return ready();
@@ -449,15 +493,30 @@ function startBaliCamera(video, onCode, onFailure) {
         deadline = setTimeout(failed, 15000);
         document.head.appendChild(script);
     }
-    function readFrame() {
-        const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
-        const width = Math.round(video.videoWidth * scale), height = Math.round(video.videoHeight * scale);
+    function drawFrame(crop) {
+        let x = 0, y = 0, w = video.videoWidth, h = video.videoHeight;
+        if (crop) {
+            // Limit the read to the visible portion even while the phone is rotating.
+            x = Math.max(0, crop.x);
+            y = Math.max(0, crop.y);
+            w = Math.min(w, crop.x + crop.width) - x;
+            h = Math.min(h, crop.y + crop.height) - y;
+            if (!(w >= 1 && h >= 1)) return null;
+        }
+        if (!canvas) {
+            canvas = document.createElement('canvas');
+            context = canvas.getContext('2d', {willReadFrequently:true, alpha:false});
+            if (!context) throw new Error(unsupported);
+        }
+        const scale = Math.min(1, (crop ? 1024 : 720) / Math.max(w, h));
+        const width = Math.max(1, Math.round(w * scale)), height = Math.max(1, Math.round(h * scale));
         if (canvas.width !== width || canvas.height !== height) {
             canvas.width = width;
             canvas.height = height;
         }
-        context.drawImage(video, 0, 0, width, height);
-        return decode(context.getImageData(0, 0, width, height).data, width, height)?.data;
+        if (crop) context.drawImage(video, x, y, w, h, 0, 0, width, height);
+        else context.drawImage(video, 0, 0, width, height);
+        return canvas;
     }
     async function scan() {
         if (stopped) return;
@@ -470,20 +529,39 @@ function startBaliCamera(video, onCode, onFailure) {
         }
         clearTimeout(deadline);
         deadline = null;
-        let codes;
-        if (detector) {
-            try {
-                const results = await nativeResult(detector.detect(video));
+        const selected = video.baliCrop;
+        const crop = selected ? {...selected} : null;
+        let codes, frame = video;
+        if (!detector || crop) {
+            try { frame = drawFrame(crop); }
+            catch { return fail(unsupported); }
+            if (!frame) {
+                timer = setTimeout(scan, 80);
+                return;
+            }
+        }
+        try {
+            if (detector) {
+                const results = await nativeResult(detector.detect(frame));
                 if (stopped) return;
                 codes = results.filter(r => !r.format || r.format === 'qr_code').map(r => r.rawValue);
-            } catch { return software(); }
-        } else {
-            try { codes = [readFrame()]; }
-            catch { return fail(unsupported); }
+            } else {
+                const {width, height} = frame;
+                codes = [decode(context.getImageData(0, 0, width, height).data, width, height)?.data];
+            }
+        } catch {
+            if (detector) return software();
+            return fail(unsupported);
+        } finally {
+            if (frame !== video && context) context.clearRect(0, 0, frame.width, frame.height);
         }
         for (const [raw, until] of recent) if (until <= started) recent.delete(raw);
         for (const raw of codes) {
             if (stopped) return;
+            if (video.srcObject !== stream) return stop();
+            // A tap can change the target during native detection or an earlier onCode.
+            if (selected !== video.baliCrop || (crop && (crop.x !== selected.x || crop.y !== selected.y ||
+                crop.width !== selected.width || crop.height !== selected.height))) break;
             if (typeof raw !== 'string' || !raw.trim() || recent.has(raw)) continue;
             recent.set(raw, performance.now() + 1800);
             try { await onCode(raw); }
@@ -501,7 +579,7 @@ function startBaliCamera(video, onCode, onFailure) {
         video.setAttribute('webkit-playsinline', '');
         try {
             const media = await navigator.mediaDevices.getUserMedia({
-                audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}
+                audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}
             });
             if (stopped) return release(media);
             stream = media;
@@ -534,9 +612,236 @@ function startBaliCamera(video, onCode, onFailure) {
     return stop;
 }
 
+// Start from a tap with a visible preview. The caller owns dialog and page lifecycle.
+function startBaliProofCamera(video, onStatus, onCapture, onFailure) {
+    let stopped = false, stream, track, timer, deadline, canvas, countdown = 2;
+    const unavailable = 'Kamera belum siap. Tutup aplikasi lain yang memakai kamera lalu coba lagi.';
+    const failed = 'Foto gagal diambil. Coba lagi dengan perangkat terlihat jelas.';
+
+    function release(media) {
+        for (const t of media.getTracks()) {
+            t.onended = null;
+            t.stop();
+        }
+        if (video.srcObject === media) {
+            video.pause();
+            video.srcObject = null;
+        }
+    }
+    function stop() {
+        if (stopped) return;
+        stopped = true;
+        video?.removeEventListener?.('bali-refocus', refocus);
+        clearTimeout(timer);
+        clearTimeout(deadline);
+        if (stream) release(stream);
+        if (canvas) canvas.width = canvas.height = 0;
+        stream = track = canvas = null;
+    }
+    function fail(message) {
+        if (stopped) return;
+        stop();
+        onFailure(message);
+    }
+    function limit(ms, message) {
+        clearTimeout(deadline);
+        deadline = setTimeout(() => fail(message), ms);
+    }
+    function refocus() {
+        if (stopped || !stream || video.srcObject !== stream) return;
+        clearTimeout(timer);
+        countdown = 2;
+        limit(15000, unavailable);
+        checkFrame();
+    }
+    function checkFrame() {
+        if (stopped) return;
+        if (video.srcObject !== stream || document.hidden) return stop();
+        if (track.readyState === 'ended') return fail(unavailable);
+        const w = video.videoWidth, h = video.videoHeight;
+        if (!w || !h || video.paused || video.readyState < 2 || track.muted) {
+            countdown = 2;
+            timer = setTimeout(checkFrame, 100);
+            return;
+        }
+        if (countdown) {
+            timer = setTimeout(checkFrame, 1000);
+            onStatus('Arahkan kamera ke perangkat. Foto otomatis dalam ' + countdown-- + ' detik.');
+            return;
+        }
+        try {
+            video.removeEventListener?.('bali-refocus', refocus);
+            const scale = Math.min(1, 1024 / Math.max(w, h));
+            canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(w * scale));
+            canvas.height = Math.max(1, Math.round(h * scale));
+            canvas.getContext('2d', {alpha:false}).drawImage(video, 0, 0, canvas.width, canvas.height);
+            release(stream);
+            stream = track = null;
+            limit(10000, failed);
+            onStatus('Memproses foto…');
+            if (stopped) return;
+            canvas.toBlob(blob => {
+                if (stopped) return;
+                if (document.hidden || video.srcObject) return stop();
+                if (!blob?.size || blob.type !== 'image/jpeg') return fail(failed);
+                stop();
+                onCapture(blob);
+            }, 'image/jpeg', 0.86);
+        } catch { fail(failed); }
+    }
+    async function open() {
+        if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !video?.play) {
+            await Promise.resolve();
+            return fail('Buka situs HTTPS ini di Safari atau Chrome dengan akses kamera.');
+        }
+        video.autoplay = video.muted = video.playsInline = true;
+        video.setAttribute('playsinline', '');
+        video.setAttribute('webkit-playsinline', '');
+        limit(30000, 'Kamera belum diizinkan. Coba lagi dan izinkan akses kamera.');
+        const media = await navigator.mediaDevices.getUserMedia({
+            audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:960}}
+        });
+        if (stopped) return release(media);
+        stream = media;
+        if (document.hidden) return stop();
+        track = stream.getVideoTracks()[0];
+        if (!track || track.readyState === 'ended') return fail(unavailable);
+        track.onended = () => fail('Kamera terputus. Ambil ulang foto.');
+        limit(15000, unavailable);
+        video.srcObject = stream;
+        await video.play();
+        if (stopped) return;
+        video.addEventListener?.('bali-refocus', refocus);
+        checkFrame();
+    }
+    open().catch(error => {
+        if (['NotAllowedError','SecurityError'].includes(error?.name))
+            return fail('Izinkan akses kamera di pengaturan browser lalu coba lagi.');
+        if (error?.name === 'NotFoundError') return fail('Kamera tidak ditemukan di perangkat ini.');
+        fail(unavailable);
+    });
+    return stop;
+}
+
         const byId = id => document.getElementById(id);
         const isBali = (area = byId('input-area').value) => String(area).trim().toLowerCase() === 'bali';
         const baliScans = new Map();
+// The video uses object-fit:contain. Map taps through the letterbox and any
+// active preview crop to full-frame sensor coordinates. Proofs stay uncropped.
+function bindBaliFocus(prefix, video, proof) {
+    const frame = byId(prefix + '-live'), ring = byId(prefix + '-ring');
+    const zoom = byId(prefix + '-zoom'), hint = byId(prefix + '-hint');
+    const initial = hint.textContent;
+    let generation = 0, timer;
+    const clamp = n => Math.max(0, Math.min(1, n));
+    function measure() {
+        const box = frame.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
+        if (!vw || !vh || !box.width || !box.height) return;
+        const scale = Math.min(box.width / vw, box.height / vh);
+        const width = vw * scale, height = vh * scale;
+        return {box, vw, vh, scale, width, height, left:(box.width-width)/2, top:(box.height-height)/2};
+    }
+    function hideRing() {
+        clearTimeout(timer);
+        ring.hidden = true;
+    }
+    function reset() {
+        generation++;
+        hideRing();
+        video.baliCrop = null;
+        video.style.transform = video.style.clipPath = video.style.transformOrigin = '';
+        zoom.textContent = '2×';
+        zoom.setAttribute('aria-label','Perbesar 2 kali');
+        hint.textContent = initial;
+    }
+    function mark(x,y,m) {
+        const c = video.baliCrop;
+        const u = c ? (x*m.vw-c.x)/c.width : x, v = c ? (y*m.vh-c.y)/c.height : y;
+        ring.style.left = (m.left + u*m.width) + 'px';
+        ring.style.top = (m.top + v*m.height) + 'px';
+        ring.hidden = false;
+        clearTimeout(timer);
+        timer = setTimeout(hideRing, 1250);
+    }
+    function magnify(x,y,m) {
+        const {vw,vh,scale,left,top} = m;
+        const c = {x:clamp(2*x-.5)*vw/2, y:clamp(2*y-.5)*vh/2, width:vw/2, height:vh/2};
+        video.baliCrop = c;
+        const a = c.x*scale, b = c.y*scale;
+        video.style.transformOrigin = (left + 2*a) + 'px ' + (top + 2*b) + 'px';
+        video.style.clipPath = 'inset(' + [top+b,left+m.width/2-a,top+m.height/2-b,left+a].map(n=>n+'px').join(' ') + ')';
+        video.style.transform = 'scale(2)';
+        zoom.textContent = '1×';
+        zoom.setAttribute('aria-label','Kembali ke 1 kali');
+        hint.textContent = proof ? 'Pratinjau 2× · foto tetap utuh' : 'QR diperbesar 2×. Geser HP sedikit lebih jauh jika masih buram.';
+        mark(x,y,m);
+    }
+    function delayPhoto() {
+        if (proof) video.dispatchEvent(new Event('bali-refocus'));
+    }
+    zoom.addEventListener('click', event => {
+        event.stopPropagation();
+        const m = measure();
+        const track = video.srcObject?.getVideoTracks?.()[0];
+        if (!m || !track || track.readyState === 'ended') return;
+        delayPhoto();
+        generation++;
+        if (video.baliCrop) reset();
+        else magnify(.5,.5,m);
+    });
+    frame.addEventListener('click', async event => {
+        const track = video.srcObject?.getVideoTracks?.()[0], m = measure();
+        if (!m || !track || track.readyState === 'ended') return;
+        const u = (event.clientX - m.box.left - m.left) / m.width;
+        const v = (event.clientY - m.box.top - m.top) / m.height;
+        if (u<0 || v<0 || u>1 || v>1) return;
+        const crop = video.baliCrop;
+        const x = crop ? (crop.x + u*crop.width)/m.vw : u;
+        const y = crop ? (crop.y + v*crop.height)/m.vh : v;
+        const request = ++generation;
+        const active = () => request === generation && video.srcObject?.getVideoTracks?.()[0] === track && track.readyState !== 'ended';
+        delayPhoto();
+        mark(x,y,m);
+        let capabilities = {}, supported = {}, settings = {};
+        try { capabilities = track.getCapabilities?.() || {}; } catch {}
+        try { supported = navigator.mediaDevices?.getSupportedConstraints?.() || {}; } catch {}
+        try { settings = track.getSettings?.() || {}; } catch {}
+        const modes = capabilities.focusMode || [];
+        const point = supported.pointsOfInterest || 'pointsOfInterest' in settings || 'pointsOfInterest' in capabilities;
+        if (point && track.applyConstraints) {
+            const target = {pointsOfInterest:[{x,y}]};
+            if (modes.includes('single-shot')) target.focusMode = 'single-shot';
+            else if (modes.includes('continuous')) target.focusMode = 'continuous';
+            let deadline;
+            try {
+                hint.textContent = 'Meminta fokus kamera…';
+                await Promise.race([
+                    track.applyConstraints({advanced:[target]}),
+                    new Promise((_,reject) => { deadline = setTimeout(reject, 850); })
+                ]);
+                if (!active()) return;
+                // Some browsers silently skip unsupported advanced constraints.
+                const applied = track.getSettings?.()?.pointsOfInterest?.[0];
+                if (applied && Math.abs(applied.x-x)<.02 && Math.abs(applied.y-y)<.02) {
+                    hint.textContent = 'Titik fokus dipilih. Tahan HP sebentar.';
+                    return;
+                }
+            } catch {} finally { clearTimeout(deadline); }
+        }
+        if (!active()) return;
+        magnify(x,y,m);
+        if (modes.includes('continuous') && settings.focusMode !== 'continuous' && track.applyConstraints) {
+            try { await track.applyConstraints({advanced:[{focusMode:'continuous'}]}); } catch {}
+        }
+    });
+    video.addEventListener('resize', reset);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(reset).observe(frame);
+    return reset;
+}
+
+        const resetScannerFocus = bindBaliFocus('bali-focus', byId('bali-video'), false);
+        const resetProofFocus = bindBaliFocus('bali-proof', byId('bali-manual-video'), true);
         let baliSession = null;
         let defaultPhases = null;
 
@@ -581,9 +886,155 @@ function startBaliCamera(video, onCode, onFailure) {
             return {kit_id:id, kit_type:type, area_name:'Bali', current_status:'Good',
                 last_location:'Warehouse', pendingRegistration:true};
         }
+        // H/R typed by hand must keep the camera proof for that particular kit.
+        // Keep origin separate from photo availability, so a missing proof never becomes a QR scan.
+        const baliManualKits = new Map();
+        const baliManualPhotos = new Map();
+        let baliManualSession = null;
+        function baliCameraKit(id) {
+            return baliScans.get(id) || baliManualKits.get(id);
+        }
+        function resolveBaliDevice(id) {
+            const expected = qrRecipe(id);
+            if (!expected) throw new Error('Gunakan H atau R diikuti 6 angka, misalnya H300101 atau R300314.');
+            if (selectedKits.includes(id)) throw new Error(id + ' sudah masuk. Gunakan kode perangkat lain.');
+            const matches = masterKitsData.filter(k => String(k.kit_id).trim().toUpperCase() === id);
+            const kit = matches[0];
+            if (matches.length > 1 || (kit && (kit.kit_id !== id || kit.area_name !== 'Bali' || kit.kit_type !== expected)))
+                throw new Error(id + ' tidak cocok dengan area atau jenis perangkat. Hubungi admin.');
+            return kit || newBaliQrDraft(id);
+        }
+        function baliManualMessage(text, bad = false) {
+            const node = byId('bali-manual-status');
+            node.textContent = text;
+            node.className = 'rounded-xl p-3 text-sm font-semibold ' + (bad ? 'bg-amber-100 text-amber-950' : 'bg-blue-50 text-blue-900');
+        }
+        function showBaliManualStep(step) {
+            const aiming = step === 'aim', ready = step === 'ready';
+            byId('bali-manual-code').disabled = aiming || ready;
+            byId('bali-manual-frame').classList.toggle('hidden', !aiming && !ready);
+            byId('bali-proof-live').classList.toggle('hidden', !aiming);
+            if (!aiming) resetProofFocus();
+            byId('bali-manual-video').classList.toggle('hidden', !aiming);
+            byId('bali-manual-preview').classList.toggle('hidden', !ready);
+            byId('bali-manual-ready').classList.toggle('hidden', !ready);
+            byId('bali-manual-start').classList.toggle('hidden', aiming || ready);
+            if (!ready) byId('bali-manual-preview').removeAttribute('src');
+        }
+        function describeBaliCode() {
+            const code = byId('bali-manual-code').value.trim().toUpperCase();
+            const recipe = qrRecipe(code);
+            byId('bali-manual-recipe').textContent = recipe ? recipe + ' · ' + code : 'H untuk Meta VR, R untuk Gloves. Ikuti dengan 6 angka.';
+        }
+        function openBaliManual(id = '') {
+            const phase = byId('input-phase').value, business = byId('input-business').value;
+            if (!isBali() || runnerSubmitRunning || !['Phase 1','Phase 4'].includes(phase)) return;
+            if (!business) return alert('Pilih merchant terlebih dahulu.');
+            const allowed = getRunnerDataAreas();
+            if (!allowed.includes('All') && !allowed.includes('Bali')) return;
+            closeBaliScanner();
+            closeBaliManual();
+            if (byId('modal-kit').classList.contains('flex')) toggleModal('modal-kit');
+            baliManualSession = {phase, business};
+            byId('bali-manual-route').textContent = phase + ' · ' + business;
+            const input = byId('bali-manual-code');
+            input.value = id.trim().toUpperCase();
+            describeBaliCode();
+            showBaliManualStep('input');
+            baliManualMessage('Arahkan kamera ke perangkat dan labelnya. Foto diambil otomatis 2 detik setelah kamera siap.');
+            const dialog = byId('bali-manual');
+            if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open','');
+            if (!id) input.focus();
+        }
+        function closeBaliManual() {
+            const s = baliManualSession;
+            if (!s) return;
+            baliManualSession = null;
+            s.stop?.();
+            showBaliManualStep('input');
+            byId('bali-manual-code').value = '';
+            const dialog = byId('bali-manual');
+            if (dialog.open && dialog.close) dialog.close(); else dialog.removeAttribute('open');
+        }
+        function currentBaliManual(session) {
+            return !!session && session === baliManualSession && isBali() && !runnerSubmitRunning &&
+                session.phase === byId('input-phase').value && session.business === byId('input-business').value;
+        }
+        function validManualProof(url) {
+            return typeof url === 'string' && url.startsWith('data:image/jpeg;base64,') &&
+                getBase64PhotoBytes(url) > 0 && getBase64PhotoBytes(url) <= proofPhotoMaxBytes;
+        }
+        function startBaliManualPhoto() {
+            const previous = baliManualSession;
+            if (!currentBaliManual(previous) || previous.busy) return;
+            const input = byId('bali-manual-code');
+            const id = input.value.trim().toUpperCase();
+            try { resolveBaliDevice(id); }
+            catch (error) { baliManualMessage(error.message,true); input.focus(); return; }
+            input.value = id;
+            input.blur?.();
+            describeBaliCode();
+            const s = {phase:previous.phase, business:previous.business, id, busy:true};
+            baliManualSession = s;
+            previous.stop?.();
+            showBaliManualStep('aim');
+            baliManualMessage('Menyiapkan kamera belakang…');
+            const fail = message => {
+                if (!currentBaliManual(s)) return;
+                baliManualSession = {phase:s.phase, business:s.business};
+                s.stop?.();
+                showBaliManualStep('input');
+                baliManualMessage(message, true);
+            };
+            try {
+                s.stop = startBaliProofCamera(byId('bali-manual-video'), message => {
+                    if (currentBaliManual(s) && s.busy) baliManualMessage(message);
+                }, async blob => {
+                    if (!currentBaliManual(s) || !s.busy) return;
+                    baliManualMessage('Menyiapkan foto ' + id + '…');
+                    try {
+                        const photo = await compressImageToBase64(blob);
+                        if (!currentBaliManual(s)) return;
+                        if (!validManualProof(photo)) throw new Error('Foto gagal diproses. Silakan foto ulang.');
+                        s.photo = photo;
+                        s.busy = false;
+                        const preview = byId('bali-manual-preview');
+                        preview.alt = 'Foto ' + qrRecipe(id) + ' ' + id;
+                        preview.src = photo;
+                        showBaliManualStep('ready');
+                        baliManualMessage('Pastikan perangkat dan kode ' + id + ' terlihat jelas.');
+                    } catch (error) { fail(error.message || 'Gagal memproses foto. Coba lagi.'); }
+                }, fail);
+            } catch { fail('Kamera tidak dapat dibuka. Izinkan kamera dan coba lagi.'); }
+        }
+        function acceptBaliManualPhoto(again = false) {
+            const s = baliManualSession;
+            if (!currentBaliManual(s) || s.busy || !validManualProof(s.photo)) return;
+            if (byId('bali-manual-code').value !== s.id) return closeBaliManual();
+            let kit;
+            try { kit = resolveBaliDevice(s.id); }
+            catch (error) { baliManualMessage(error.message,true); return; }
+            baliManualKits.set(s.id,kit);
+            baliManualPhotos.set(s.id,s.photo);
+            selectedKits.push(s.id);
+            closeBaliManual();
+            byId('search-kit').value = '';
+            renderSelectedKits();
+            validateKit();
+            if (again) openBaliManual();
+            else showBaliReview();
+        }
+        byId('bali-manual-code').addEventListener('input', describeBaliCode);
+        byId('bali-manual-code').addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); startBaliManualPhoto(); }
+        });
+        byId('bali-manual').addEventListener('cancel', event => { event.preventDefault(); closeBaliManual(); });
+        document.addEventListener('visibilitychange', () => { if (document.hidden && baliManualSession?.busy) closeBaliManual(); });
+        window.addEventListener('pagehide', closeBaliManual);
+
         function formKit(id) {
             // Scans are reconciled against the server before confirmation, even if the device cache is stale.
-            return (isBali() && baliScans.get(id)) || masterKitsData.find(k => k.kit_id === id);
+            return (isBali() && baliCameraKit(id)) || masterKitsData.find(k => k.kit_id === id);
         }
         function baliFeedback(message, bad = false) {
             const node = byId('bali-feedback');
@@ -591,21 +1042,21 @@ function startBaliCamera(video, onCode, onFailure) {
             node.textContent = message;
         }
         function renderBaliScanCounts() {
-            // Recount the selected QR codes on open and on acceptance, including first-time kits.
+            // Count all accepted H/R devices, including manual proofs, when switching modes.
             let vr = 0, gloves = 0;
-            for (const kit of baliScans.values()) {
+            for (const kit of [...baliScans.values(), ...baliManualKits.values()]) {
                 if (kit.kit_type === 'Meta VR') vr++;
                 else if (kit.kit_type === 'Gloves') gloves++;
             }
             byId('bali-scanned-vr').textContent = String(vr);
             byId('bali-scanned-gloves').textContent = String(gloves);
             byId('bali-recent').textContent = [...baliScans.keys()].slice(-4).reverse().join(' · ');
-            byId('bali-scanned').textContent = baliScans.size + ' kit';
+            byId('bali-scanned').textContent = (vr + gloves) + ' kit';
         }
 
         function openBaliScanner() {
             const phase = byId('input-phase').value, business = byId('input-business').value;
-            if (!isBali() || runnerSubmitRunning || baliSession || !['Phase 1','Phase 4'].includes(phase)) return;
+            if (!isBali() || runnerSubmitRunning || baliManualSession || baliSession || !['Phase 1','Phase 4'].includes(phase)) return;
             if (!business) { alert('Pilih merchant terlebih dahulu.'); return; }
             const allowed = getRunnerDataAreas();
             if (!allowed.includes('All') && !allowed.includes(byId('input-area').value)) return;
@@ -624,13 +1075,9 @@ function startBaliCamera(video, onCode, onFailure) {
                 const expected = qrRecipe(id);
                 if (!expected) return baliFeedback('QR tidak sesuai. Gunakan H atau R diikuti 6 angka.', true);
                 if (selectedKits.includes(id)) return baliFeedback(id + ' sudah masuk. Scan kit berikutnya.');
-                const matches = masterKitsData.filter(k => String(k.kit_id).trim().toUpperCase() === id);
-                let kit = matches[0];
-                if (matches.length > 1 || (kit && (kit.kit_id !== id || kit.area_name !== byId('input-area').value || kit.kit_type !== expected))) {
-                    return baliFeedback(id + ' tidak cocok dengan area atau jenis perangkat. Hubungi admin.', true);
-                }
-                // A first scan is a draft. The RPC creates the asset and movement together on submit.
-                if (!kit) kit = newBaliQrDraft(id);
+                let kit;
+                try { kit = resolveBaliDevice(id); }
+                catch (error) { return baliFeedback(error.message, true); }
                 baliScans.set(id, kit);
                 selectedKits.push(id);
                 renderBaliScanCounts();
@@ -647,6 +1094,7 @@ function startBaliCamera(video, onCode, onFailure) {
             const session = baliSession;
             if (!session) return;
             baliSession = null;
+            resetScannerFocus();
             session.stop?.();
             const dialog = byId('bali-scanner');
             if (dialog.open && dialog.close) dialog.close(); else dialog.removeAttribute('open');
@@ -658,16 +1106,21 @@ function startBaliCamera(video, onCode, onFailure) {
 
         function baliOperation(kit) {
             const id = kit.kit_id;
-            const qr = needsCamera(kit);
-            return {kit_id:id, photoKitId:qr ? null : sharedPowerbank(kit) ? 'bali-powerbanks' : id, pairedWith:null, qr};
+            const manualPhoto = baliManualKits.has(id);
+            const qr = baliScans.has(id);
+            return {kit_id:id, photoKitId:qr ? null : sharedPowerbank(kit) ? 'bali-powerbanks' : id, pairedWith:null, qr, manualPhoto};
         }
         function validateBaliSource(kit, operation) {
-            const expected = qrRecipe(kit.kit_id);
-            if (needsCamera(kit) || operation.qr) {
-                if (!operation.qr || !baliScans.has(kit.kit_id) || !expected || kit.kit_type !== expected)
-                    throw new Error('Scan QR langsung untuk ' + kit.kit_id + ' sesuai jenis kit Bali.');
+            const id = kit.kit_id;
+            const expected = qrRecipe(id);
+            if (needsCamera(kit) || operation.qr || operation.manualPhoto) {
+                if (!expected || kit.kit_type !== expected || operation.qr === operation.manualPhoto ||
+                    operation.qr !== baliScans.has(id) || operation.manualPhoto !== baliManualKits.has(id))
+                    throw new Error('Scan QR atau ketik dan foto perangkat ' + id + '.');
+                if (operation.manualPhoto && !validManualProof(baliManualPhotos.get(id)))
+                    throw new Error('Foto ' + id + ' belum tersedia. Hapus pilihan ini dan foto ulang perangkat.');
             } else if (baliOperation(kit).photoKitId !== operation.photoKitId) {
-                throw new Error('Jenis perangkat berubah. Pilih ulang ' + kit.kit_id + '.');
+                throw new Error('Jenis perangkat berubah. Pilih ulang ' + id + '.');
             }
         }
 
@@ -783,6 +1236,9 @@ function startBaliCamera(video, onCode, onFailure) {
         });
 
         async function logout() {
+            closeBaliManual();
+            baliManualKits.clear();
+            baliManualPhotos.clear();
             closeBaliScanner(false);
             await db.auth.signOut(); 
             localStorage.removeItem('runner_user'); 
@@ -1061,11 +1517,15 @@ function startBaliCamera(video, onCode, onFailure) {
                 (allowedAreas.includes('All') || allowedAreas.includes(kit.area_name)) &&
                 String(kit.kit_id).toUpperCase().includes(search));
             const list = document.getElementById('list-kit');
+            const typedRecipe = isBali(area) && qrRecipe(search);
+            byId('bali-search-photo').classList.toggle('hidden', !typedRecipe);
+            if (typedRecipe) byId('bali-search-photo').textContent = typedRecipe + ' · ' + search + ' · Foto';
             if (isBali(area)) {
                 byId('bali-picker-done').textContent = 'Selesai memilih · ' + selectedKits.length + ' kit';
-                byId('bali-manual-hint').textContent = (filtered.length > 60 ? '60 hasil pertama. Persempit pencarian dengan mengetik ID. ' : '') + 'Meta VR dan Gloves wajib scan QR.';
+                byId('bali-manual-hint').textContent = (filtered.length > 60 ? '60 hasil pertama. Persempit pencarian dengan mengetik ID. ' : '') + 'Kode H/R bisa dipindai atau diketik dengan foto.';
             }
             list.innerHTML = '';
+            if (typedRecipe) return;
             if (!filtered.length) { list.innerHTML = '<li class="p-10 text-center text-slate-400 text-xs italic">Tidak ada kit yang cocok dengan pencarian di area ini.</li>'; return; }
             (isBali(area) ? filtered.slice(0, 60) : filtered).forEach(kit => {
                 const row = document.createElement('li');
@@ -1090,8 +1550,8 @@ function startBaliCamera(video, onCode, onFailure) {
             event.preventDefault();
             const value = event.target.value.trim().toUpperCase();
             const kit = masterKitsData.find(k => k.area_name === byId('input-area').value && k.kit_id.toUpperCase() === value);
-            if (kit) selectKit(kit.kit_id);
-            else if (qrRecipe(value)) alert('Gunakan Scan QR untuk Meta VR dan Gloves.');
+            if (qrRecipe(value)) openBaliManual(value);
+            else if (kit) selectKit(kit.kit_id);
         });
 
         function selectBusiness(name) {
@@ -1105,7 +1565,7 @@ function selectKit(id) {
     if (isBali()) {
         const kit = formKit(id);
         if (!kit || kit.area_name !== byId('input-area').value || needsCamera(kit)) {
-            alert('Meta VR dan Gloves wajib dipindai langsung melalui kamera.');
+            alert('Scan QR atau ketik kode H/R lengkap dan foto perangkat.');
             return;
         }
     }
@@ -1144,6 +1604,13 @@ function renderSelectedKits() {
     selectedKits.forEach(id => {
         const badge = document.createElement('div');
         badge.className = 'bg-blue-600 text-white px-3 py-2 rounded-xl text-xs font-black flex items-center gap-2 shadow-md';
+        if (isBali() && baliManualPhotos.has(id)) {
+            const preview = document.createElement('img');
+            preview.src = baliManualPhotos.get(id);
+            preview.alt = 'Foto ' + id;
+            preview.className = 'h-8 w-8 rounded-md object-cover';
+            badge.appendChild(preview);
+        }
         badge.appendChild(document.createTextNode(id + (isBali() && formKit(id)?.pendingRegistration ? ' · Baru' : '')));
         const remove = document.createElement('button');
         remove.type = 'button'; remove.setAttribute('aria-label', 'Hapus pilihan ' + id);
@@ -1163,6 +1630,8 @@ function renderSelectedKits() {
         function removeKit(id) {
             if (runnerSubmitRunning) return;
             baliScans.delete(id);
+            baliManualKits.delete(id);
+            baliManualPhotos.delete(id);
             selectedKits = selectedKits.filter(k => k !== id);
             renderSelectedKits(); validateKit();
         }
@@ -1170,6 +1639,9 @@ function renderSelectedKits() {
         function resetKit() {
             selectedKits = [];
             closeBaliScanner(false);
+            closeBaliManual();
+            baliManualKits.clear();
+            baliManualPhotos.clear();
             baliScans.clear();
             renderBaliSelection();
             if (isBali()) byId('checklist-items').innerHTML = '';
@@ -1359,7 +1831,7 @@ document.getElementById('field-commons').classList.remove('hidden');            
             const area = document.getElementById('input-area').value;
             const allowedAreas = getRunnerDataAreas();
             let html = '';
-            const manualIds = selectedKits.filter(id => !isBali() || !baliScans.has(id));
+            const manualIds = selectedKits.filter(id => !isBali() || !baliCameraKit(id));
             if (!manualIds.length) {
                 checklist.innerHTML = '';
                 updateKitTransitionPreview();
@@ -1522,7 +1994,7 @@ document.getElementById('field-commons').classList.remove('hidden');            
             } finally { clearTimeout(timeout); }
         }
 
-        async function uploadProofPhoto(dataUrl) {
+        async function uploadProofPhoto(dataUrl, ownerEmail) {
             let blob = await (await fetch(dataUrl)).blob();
             // Recompress old queued photos too, before any network upload.
             if (blob.size > proofPhotoMaxBytes || blob.type !== 'image/jpeg') {
@@ -1536,6 +2008,9 @@ document.getElementById('field-commons').classList.remove('hidden');            
             const session = data?.session;
             if (error || !session?.access_token || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(session.user?.id || '')) {
                 throw photoUploadError('Sesi login berakhir. Login kembali, lalu kirim ulang foto yang belum terkirim.', 'photo_auth_required');
+            }
+            if (ownerEmail && ownerEmail !== session.user.email?.trim().toLowerCase()) {
+                throw new Error('Sesi akun berubah. Masuk kembali dengan akun yang mengambil foto.');
             }
             const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
             const hash = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join('');
@@ -1600,7 +2075,7 @@ document.getElementById('field-commons').classList.remove('hidden');            
                 .select(columns, options).in('kit_id', uniqueIds), 'area_name');
             // For an all-new camera batch the database normally has no rows. An exact
             // count of zero is a valid first scan, even when the response has no body.
-            if (scanned.size && uniqueIds.every(id => scanned.has(id) && baliScans.get(id)?.pendingRegistration)) {
+            if (scanned.size && uniqueIds.every(id => scanned.has(id) && baliCameraKit(id)?.pendingRegistration)) {
                 const probe = await lookup('kit_id', {head:true, count:'exact'});
                 if (probe.error) throw probe.error;
                 if (probe.count === 0 && (probe.data == null || (Array.isArray(probe.data) && !probe.data.length))) return [];
@@ -1620,7 +2095,7 @@ document.getElementById('field-commons').classList.remove('hidden');            
             }
             // A cached QR that disappeared from this area might have moved or been retired.
             // Check only existence for those exact IDs. Do not retrieve rows from other areas.
-            const stale = uniqueIds.filter(id => scanned.has(id) && !seen.has(id) && !baliScans.get(id)?.pendingRegistration);
+            const stale = uniqueIds.filter(id => scanned.has(id) && !seen.has(id) && !baliCameraKit(id)?.pendingRegistration);
             if (stale.length) {
                 const conflicts = await db.from('master_kits').select('kit_id', {head:true, count:'exact'}).in('kit_id', stale);
                 if (conflicts.error) throw conflicts.error;
@@ -1647,8 +2122,8 @@ document.getElementById('field-commons').classList.remove('hidden');            
             const scanned = new Set();
             if (special) {
                 for (const op of operations) {
-                    if (!op.qr) continue;
-                    const id = op.kit_id, scan = baliScans.get(id);
+                    if (!op.qr && !op.manualPhoto) continue;
+                    const id = op.kit_id, scan = baliCameraKit(id);
                     if (!scan || scan.kit_id !== id || scan.area_name !== 'Bali' ||
                         !qrRecipe(id) || scan.kit_type !== qrRecipe(id)) {
                         throw new Error('Scan ulang QR ' + id + ' dengan kamera.');
@@ -1669,8 +2144,9 @@ document.getElementById('field-commons').classList.remove('hidden');            
             let changed = false;
             for (const id of scanned) {
                 const kit = fresh.get(id) || newBaliQrDraft(id);
-                if (!!baliScans.get(id).pendingRegistration !== !!kit.pendingRegistration) changed = true;
-                baliScans.set(id, kit);
+                if (!!baliCameraKit(id).pendingRegistration !== !!kit.pendingRegistration) changed = true;
+                const source = baliManualKits.has(id) ? baliManualKits : baliScans;
+                source.set(id, kit);
             }
             if (changed) renderSelectedKits();
         }
@@ -1700,7 +2176,7 @@ document.getElementById('field-commons').classList.remove('hidden');            
                 if (!Number.isInteger(index) || index < 0 || index >= choices.length) throw new Error('Pilihan SDR tidak valid. Data masih di antrean; tekan Sync untuk memilih ulang.');
                 payload.adjustment_sdr_name = choices[index].sdr_name;
             }
-            const reminder = payload.bali_qr ? 'QR · Good · tanpa foto. Lanjutkan?' : 'Foto dan jumlah SD hanya pada transaksi terakhir. Lanjutkan?';
+            const reminder = payload.bali_manual_photo ? 'Kode manual · Good · dengan foto. Lanjutkan?' : payload.bali_qr ? 'QR · Good · tanpa foto. Lanjutkan?' : 'Foto dan jumlah SD hanya pada transaksi terakhir. Lanjutkan?';
             if (!confirm('Tinjau ulang rute kit sebelum sinkronisasi:\n\n' + describeKitTransition(payload, kit) + '\n\n' + reminder)) return false;
             // The server has found an existing kit. Re-approve the route without asking to register it again.
             delete payload.auto_register;
@@ -1740,15 +2216,18 @@ async function processSinglePayload(p) {
         try {
             let photoUrl = p.uploaded_photo_url || null;
             if (p.photo_b64 && !photoUrl) {
-                photoUrl = await uploadProofPhoto(p.photo_b64);
+                photoUrl = await uploadProofPhoto(p.photo_b64, p.proof_owner);
                 p.uploaded_photo_url = photoUrl;
                 saveToOfflineQueue(p);
             }
             const payload = {};
             for (const key of ['sdr_name','adjustment_sdr_name','area','phase','runner_name','business_name','kit_id','kit_type','sd_qty','sd_uploaded','gps_location','device_condition','missing_or_issue','created_at','other_item','pickup_time','drop_off_time']) payload[key] = p[key] ?? null;
             if (p.photo_batch && !photoUrl) throw new Error('Foto bersama belum tersinkron. Hubungi admin.');
-            if (isBali(p.area) && p.bali_qr) {
-                payload.bali_qr = true;
+            if (isBali(p.area) && (p.bali_qr || p.bali_manual_photo)) {
+                if (p.bali_manual_photo) {
+                    if (!photoUrl || p.bali_qr) throw new Error('Bukti foto ' + p.kit_id + ' tidak valid. Hubungi admin.');
+                    payload.bali_manual_photo = true;
+                } else payload.bali_qr = true;
                 if (p.auto_register) payload.auto_register = true;
             }
             payload.proof_photo = photoUrl;
@@ -1769,14 +2248,16 @@ async function processSinglePayload(p) {
                 kit.last_location = currentLocation;
                 kit.status_deployment = currentDeployment;
                 if (!data.already_processed && p.device_condition === 'Damaged') kit.current_status = 'Damaged';
-                if (!data.already_processed && isBali(p.area) && p.bali_qr) kit.current_status = 'Good';
+                if (!data.already_processed && isBali(p.area) && (p.bali_qr || p.bali_manual_photo)) kit.current_status = 'Good';
             }
             globalKitMap.set(p.kit_id, {location: currentLocation, status: currentDeployment,
                 last_sdr_name: kit?.last_sdr_name || null, current_status: kit?.current_status || p.device_condition});
             return data;
         } catch (error) {
             const code = String(error?.message || '');
-            if (p.auto_register && /BALI_QR_ID_CONFLICT|BALI_QR_HISTORY_EXISTS|KIT_AREA_NOT_ALLOWED|BALI_QR_KIT_MISMATCH|BALI_QR_RECIPE_NOT_FOUND/.test(code)) {
+            if (p.bali_manual_photo && /BALI_MANUAL_PHOTO_REQUIRED|INVALID_BALI_MANUAL_MODE/.test(code)) {
+                error = new Error('Foto ' + p.kit_id + ' tidak cocok dengan akun pengirim. Gunakan akun yang mengambil foto lalu Sync.');
+            } else if (p.auto_register && /BALI_QR_ID_CONFLICT|BALI_QR_HISTORY_EXISTS|KIT_AREA_NOT_ALLOWED|BALI_QR_KIT_MISMATCH|BALI_QR_RECIPE_NOT_FOUND/.test(code)) {
                 error = new Error('QR ' + p.kit_id + ' bentrok dengan data lama, area, atau resep. Minta admin memeriksa Asset Allocation sebelum Sync.');
             } else if (/LOCATION_CHANGED|ADJUSTMENT_SDR_REQUIRED/.test(code)) {
                 p.needs_review = true;
@@ -1895,6 +2376,10 @@ async function syncOfflineQueue(interactive = false, fromSubmit = false) {
                 while (queue.length) {
                     const payload = queue[0];
                     try {
+                        if (payload.proof_owner && payload.proof_owner !== currentUser?.email?.trim().toLowerCase()) {
+                            failureMessage = 'Ada foto tersimpan milik akun lain. Masuk dengan akun yang mengambil foto untuk melanjutkan Sync.';
+                            break;
+                        }
                         if (isKitTransition(payload) && payload.needs_review) {
                             if (!interactive) { failureMessage = 'Ada rute kit yang perlu ditinjau. Tekan Sync untuk mengonfirmasi.'; break; }
                             if (!await reviewQueuedKitPayload(payload)) { failureMessage = 'Peninjauan dibatalkan. Data tetap tersimpan di perangkat.'; break; }
@@ -1950,13 +2435,13 @@ async function syncOfflineQueue(interactive = false, fromSubmit = false) {
             const match = read('input-match');
             const sdr = read('input-sdr-name') || null;
             const special = isBali(area);
-            if (baliSession) return;
+            if (baliSession || baliManualSession) return;
             const isKitPhase = ['Phase 1','Phase 4'].includes(phase);
             if (special && !isKitPhase) { alert('Special Project hanya untuk Phase 1 dan Phase 4.'); return; }
             if (!gps) { alert('GPS Required! Please click Refresh GPS.'); return; }
             if (!business || !area || !runner || !['Phase 1','Phase 2','Phase 3','Phase 4'].includes(phase)) { alert('Lengkapi area, runner, merchant, dan fase.'); return; }
             if (isKitPhase && !selectedKits.length) { alert('At least one Kit ID is required!'); return; }
-            if (isKitPhase && (!special || selectedKits.some(id => !baliScans.has(id))) && (!condition || !match)) { alert('Pilih kondisi kit dan hasil pencocokan checklist.'); return; }
+            if (isKitPhase && (!special || selectedKits.some(id => !baliCameraKit(id))) && (!condition || !match)) { alert('Pilih kondisi kit dan hasil pencocokan checklist.'); return; }
             if (phase === 'Phase 1' && !sdr) { alert('SDR Name is required for Phase 1!'); return; }
             const sdRaw = read('input-sd');
             const uploadedRaw = read('input-sduploadqty');
@@ -1976,7 +2461,7 @@ async function syncOfflineQueue(interactive = false, fromSubmit = false) {
                     if (!kit || kit.area_name !== area || (!getRunnerDataAreas().includes('All') && !getRunnerDataAreas().includes(kit.area_name))) { alert(`Kit ${operation.kit_id} tidak tersedia di area ini.`); return; }
                     if (special) {
                         try { validateBaliSource(kit, operation); } catch (err) { alert(err.message); return; }
-                        if (operation.qr) continue;
+                        if (operation.qr || operation.manualPhoto) continue;
                         if (sourcePhotos.has(operation.photoKitId)) continue;
                     }
                     const file = document.getElementById('photo-' + operation.photoKitId)?.files?.[0];
@@ -2021,10 +2506,10 @@ async function syncOfflineQueue(interactive = false, fromSubmit = false) {
                         const review = renderBaliDeviceSummary([...confirmedKits.values()]);
                         const details = operations.map(op => {
                             const kit = confirmedKits.get(op.kit_id);
-                            if (kit.pendingRegistration) return op.kit_id + ' · ' + kit.kit_type + ' · Daftar baru · Good';
+                            if (kit.pendingRegistration) return op.kit_id + ' · ' + kit.kit_type + ' · Daftar baru · Good' + (op.manualPhoto ? ' · Foto' : '');
                             const plan = getKitTransitionPlan(phase, business, kit);
                             const note = plan.locationOverride || plan.steps.length > 1 ? ' · ' + plan.steps.map(s => s.from + ' → ' + s.to).join(', ') : '';
-                            return op.kit_id + (op.qr ? ' · QR · Good' : ' · ' + condition) + note;
+                            return op.kit_id + (op.qr ? ' · QR · Good' : op.manualPhoto ? ' · Foto · Good' : ' · ' + condition) + note;
                         });
                         if (!confirm(`${phase} · ${business} · ${operations.length} kit\n${phase === 'Phase 1' ? 'SDR ' + sdr : 'Kembali ke Warehouse · tanpa upload SD'}\n\n${review}\n\n${details.join('\n')}\n\n${navigator.onLine ? '' : 'Offline, akan disinkronkan nanti. '}Kirim sekarang?`)) return;
                     } else {
@@ -2042,13 +2527,15 @@ async function syncOfflineQueue(interactive = false, fromSubmit = false) {
                     const pair = pairSelections.get(operation.kit_id);
                     const pairNote = operation.pairedWith ? `[Auto-Paired with ${operation.pairedWith}]` : pair ? `[${pair === 'STANDALONE' ? 'STANDALONE' : 'Paired with ' + pair}]` : '';
                     const bulk = photoBatch && operation.photoKitId === 'bali-powerbanks';
-                    const photo = operation.qr || (bulk && batchStarted) ? null : photos.get(operation.photoKitId);
+                    const photo = operation.manualPhoto ? baliManualPhotos.get(operation.kit_id)
+                        : operation.qr || (bulk && batchStarted) ? null : photos.get(operation.photoKitId);
                     if (bulk) batchStarted = true;
                     return {...basePayload, id: 'local_' + requestId, request_id: requestId, transition_version: 1,
                         kit_id: operation.kit_id, kit_type: kit.kit_type, photo_b64: photo,
                         ...(bulk ? {photo_batch: photoBatch} : {}),
                         ...(operation.qr ? {device_condition:'Good', bali_qr:true} : {}),
-                        ...(operation.qr && kit.pendingRegistration ? {auto_register:true} : {}),
+                        ...(operation.manualPhoto ? {device_condition:'Good', bali_manual_photo:true, proof_owner:currentUser.email.trim().toLowerCase()} : {}),
+                        ...((operation.qr || operation.manualPhoto) && kit.pendingRegistration ? {auto_register:true} : {}),
                         sd_uploaded: !special && phase === 'Phase 4' && uploadChoices.get(operation.kit_id) === 'Yes' ? 1 : 0,
                         expected_location: normalizeKitLocation(kit.last_location),
                         other_item: [basePayload.other_item, pairNote].filter(Boolean).join(' | ')};
